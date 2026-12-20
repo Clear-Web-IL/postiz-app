@@ -13,23 +13,33 @@ exec 9>.clearweb-deploy.lock
 flock -n 9
 [[ $(d compose ps -q postiz) == "$(d inspect -f '{{.Id}}' postiz)" ]]
 old=$(d inspect -f '{{.Image}}' postiz)
+current=$(d inspect -f '{{.Config.Image}}' postiz)
+if [[ $current == ghcr.io/clear-web-il/postiz-app@sha256:* ]]; then
+  [[ $old == "$(d image inspect -f '{{.Id}}' "$current")" ]]
+  [[ $(d exec postiz printenv NEXT_PUBLIC_VERSION) == v2.26.4-cw-* ]]
+else
 [[ $old == sha256:cf0d1bb5be39dc5bbebbae9ba054045df4d78ac74504d7fd49812c144859d230 ]] || { echo 'Unexpected source image. Review before migrating.'; exit 1; }
 version=$(d exec postiz printenv NEXT_PUBLIC_VERSION || true)
 [[ $version == v2.26.4 || $version == 2.26.4 ]] || { echo "Verify source release first (found $version)"; exit 1; }
+fi
+[[ $current != "$image" ]] || { echo 'Already running this image'; exit 0; }
 d pull "$image"
 backup=$(mktemp -d "$HOME/postiz-backup-XXXXXXXX")
 echo "Backup directory $backup"
 cp "$file" "$backup/original.yaml"
-cp -r patches "$backup/"
+if [[ -d patches ]]; then cp -r patches "$backup/"; fi
 if [[ -f .env ]]; then cp .env "$backup/"; fi
 tag=postiz-local:rollback-$(date +%s)
 d tag "$old" "$tag"
-python3 - "$image" "$tag" "$backup" <<'PY'
+python3 - "$image" "$tag" "$backup" "$current" <<'PY'
 from pathlib import Path
 import sys,re
-image,tag,backup=sys.argv[1:]
+image,tag,backup,current=sys.argv[1:]
 s=Path('docker-compose.yaml').read_text()
 pattern=r"""(?m)^(\s*image:\s*)['"]?ghcr.io/gitroomhq/postiz-app:latest['"]?[ \t]*(?=#|$)"""
+upgrade=current.startswith('ghcr.io/clear-web-il/postiz-app@sha256:')
+if upgrade:
+    pattern=pattern.replace('ghcr.io/gitroomhq/postiz-app:latest',re.escape(current))
 def replace(t):
     out,n=re.subn(pattern,lambda m:m[1]+t+' ',s)
     if n!=1: raise SystemExit('Unexpected Compose image')
@@ -37,7 +47,7 @@ def replace(t):
 b=Path(backup)
 (b/'rollback.yaml').write_text(replace(tag))
 new,n=re.subn(r"""(?m)^[ \t]*-\s*['"]?\./patches/linkedin-(?:page-)?(backend|orchestrator)\.js:/app/apps/\1/dist/libraries/nestjs-libraries/src/integrations/social/linkedin(?:\.page)?\.provider\.js:ro['"]?[ \t]*\n""",'',replace(image))
-if n!=4: raise SystemExit('Expected the four existing read-only LinkedIn patches')
+if n!=(0 if upgrade else 4): raise SystemExit('Unexpected number of LinkedIn mounts')
 (b/'new.yaml').write_text(new)
 PY
 d compose --project-directory "$PWD" -f "$backup/new.yaml" config --format json | python3 -c '

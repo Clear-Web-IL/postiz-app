@@ -49,3 +49,48 @@ for (const page of [false,true]) {
   }
 }
 console.log('Passed calendar ranges, provider configuration and TypeScript syntax');
+
+// Exercise the actual provider helper with no credentials or network access.
+async function testMemberAnalytics() {
+  const filename = 'linkedin.member.analytics.ts';
+  const js = ts.transpileModule(read(social + filename), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true }
+  }).outputText;
+  const api = {};
+  const calls = [];
+  let denied = false;
+  let deleted = false;
+  const fake = async (url, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer analytics');
+    calls.push(url);
+    if (denied) return new Response(null, { status: 401 });
+    if (url.includes('POST_SAVE')) return new Response(null, { status: 403 });
+    return Response.json({ elements: [{ count: url.includes('COMMENT') ? 0 : 19 }] });
+  };
+  const mocks = id => {
+    if (id === 'dayjs') return dayjs;
+    if (id.endsWith('redis.service')) return { ioRedis: {
+      get: async () => 'analytics', eval: async () => { deleted = true; }
+    }};
+    if (id.endsWith('encryption.service')) return { EncryptionService: class {decrypt(s) {return s;}} };
+    throw new Error(id);
+  };
+  Function('exports', 'require', 'fetch', js)(api, mocks, fake);
+  assert.equal(api.memberEntity('urn:li:ugcPost:123'), '(ugc:urn%3Ali%3AugcPost%3A123)');
+  assert.equal(api.memberEntity('urn:li:share:123'), '(share:urn%3Ali%3Ashare%3A123)');
+  assert.equal(api.memberEntity('urn:li:activity:123'), null);
+  assert.notEqual(api.memberKey('one','123'), api.memberKey('two','123'));
+  const stats = () => api.memberStats('test', 'urn:li:share:123', 30, '202611');
+  const data = await stats();
+  assert.equal(calls.length, 6);
+  assert.ok(calls.every(url => url.includes('aggregation=TOTAL&dateRange=')));
+  assert.equal(data.length, 5);
+  assert.equal(data.find(m => m.label === 'Comments').data[0].total, '0');
+  assert.equal(data[0].data[0].total, '19');
+  assert.equal(deleted, false);
+  denied = true;
+  await assert.rejects(stats, e => e.status === 401);
+  assert.ok(deleted);
+  console.log('Passed member analytics entity, scope, zero, partial and revoked token tests');
+}
+testMemberAnalytics().catch(error => {console.error(error); process.exitCode = 1;});
