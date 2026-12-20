@@ -1,3 +1,4 @@
+import { memberKey, memberStats } from './linkedin.member.analytics';
 import {
   AuthTokenDetails,
   PendingCheckResponse,
@@ -127,6 +128,20 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
     }
 
     return undefined;
+  }
+
+  async postAnalytics(
+    _integrationId: string,
+    _publishingToken: string,
+    postId: string,
+    days: number,
+    integration?: Integration
+  ): Promise<import('./social.integrations.interface').AnalyticsData[]> {
+    if (!integration) return [];
+    return memberStats(
+      memberKey(integration.organizationId, integration.id),
+      postId, days, LINKEDIN_API_VERSION
+    );
   }
 
   async refreshToken(refresh_token: string): Promise<AuthTokenDetails> {
