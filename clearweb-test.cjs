@@ -94,3 +94,50 @@ async function testMemberAnalytics() {
   console.log('Passed member analytics entity, scope, zero, partial and revoked token tests');
 }
 testMemberAnalytics().catch(error => {console.error(error); process.exitCode = 1;});
+
+// X OAuth grant lifecycle and both transports, without contacting X.
+async function testX() {
+  const source = read(social + 'x.provider.ts');
+  compile(source, 'x.provider.ts');
+  const callback = read(calendar + 'continue.integration.tsx');
+  compile(callback, 'continue.integration.tsx');
+  assert.match(callback, /provider === 'x' && searchParams.oauth_token/);
+  const methods = source.slice(source.indexOf('  private oauthClient('), source.indexOf('  private signOAuth1('));
+  const env = { X_CLIENT_ID: 'id', X_CLIENT_SECRET: 'secret', FRONTEND_URL: 'https://example.org' };
+  const uri = env.FRONTEND_URL + '/integrations/social/x';
+  class Client {
+    constructor(config) { this.config = config; }
+    generateOAuth2AuthLink(url, {scope}) {
+      assert.equal(url, uri);
+      assert.equal(this.config.clientId, 'id');
+      for (const s of ['offline.access','media.write','tweet.write']) assert.ok(scope.includes(s));
+      return {state:'state', codeVerifier:'proof', url:'auth'};
+    }
+    loginWithOAuth2(options) {
+      assert.deepEqual(options, {code:'code', codeVerifier:'proof', redirectUri:uri});
+      return {client:{v2:{me:async()=>({data:{id:'123', username:'user'}})}},
+        accessToken:'access',refreshToken:'refresh',expiresIn:7200};
+    }
+    refreshOAuth2Token(token) {
+      assert.equal(token, 'refresh');
+      return {accessToken:'new',refreshToken:'rotated',expiresIn:7200};
+    }
+    generateAuthLink() { return {oauth_token:'legacy',oauth_token_secret:'key'}; }
+  }
+  const Provider = Function('TwitterApi','process',compile('class Provider {'+methods+'}', 'provider.ts')+';return Provider')(Client,{env});
+  const x = new Provider();
+  const auth = await x.generateAuthUrl();
+  const grant = await x.authenticate({...auth,code:'code'});
+  assert.equal(grant.id,'123');
+  assert.equal((await x.getClient(grant.accessToken)).config,'access');
+  const next = await x.refreshToken(grant.refreshToken);
+  assert.equal(next.refreshToken,'rotated');
+  assert.equal(x.authorization(next.accessToken,uri),'Bearer new');
+  assert.equal((await x.getClient('old:key')).config.accessSecret,'key');
+  delete env.X_CLIENT_SECRET;
+  await assert.rejects(x.generateAuthUrl());
+  delete env.X_CLIENT_ID;
+  assert.equal((await x.generateAuthUrl()).state,'legacy');
+  console.log('Passed X OAuth 2.0 and legacy client checks');
+}
+testX().catch(error => { console.error(error); process.exitCode = 1; });
