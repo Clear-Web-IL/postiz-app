@@ -27,6 +27,18 @@ export const StatisticsModal: FC<{
   const fetch = useFetch();
   const [dateRange, setDateRange] = useState(7);
 
+  const [connectionError, setConnectionError] = useState(false);
+  const connectAnalytics = async () => {
+    try {
+      const response = await fetch(`/analytics/linkedin/connect/${postId}`, { method: 'POST' });
+      const { url } = await response.json();
+      if (!response.ok || new URL(url).origin !== 'https://www.linkedin.com') throw new Error();
+      window.location.assign(url);
+    } catch {
+      setConnectionError(true);
+    }
+  };
+
   const loadStatistics = useCallback(async () => {
     return (await fetch(`/posts/${postId}/statistics`)).json();
   }, [postId, fetch]);
@@ -184,8 +196,27 @@ export const StatisticsModal: FC<{
             )}
           </div>
 
+          {analyticsData?.memberStats && (
+            <div className="flex flex-col items-center gap-3 text-center py-5">
+              {analyticsData.memberStats === 'connect' ? (
+                <>
+                  <p>Authorize the LinkedIn profile that published this post. This grants read-only access to member post statistics for this workspace.</p>
+                  <button type="button" className="underline" onClick={connectAnalytics}>
+                    Connect LinkedIn analytics
+                  </button>
+                  {connectionError && <p role="alert">Could not start authorization. Check your workspace permissions and try again.</p>}
+                </>
+              ) : analyticsData.memberStats === 'admin' ? (
+                <p>Ask a workspace admin to configure LinkedIn member analytics.</p>
+              ) : analyticsData.memberStats === 'unsupported' ? (
+                <p>LinkedIn requires a share or UGC post ID for these statistics.</p>
+              ) : (
+                <p>LinkedIn returned no statistics for this post. Try another published post or retry later.</p>
+              )}
+            </div>
+          )}
           {/* No analytics available message */}
-          {(!analyticsData || !Array.isArray(analyticsData) || analyticsData.length === 0) &&
+          {!analyticsData?.memberStats && (!analyticsData || !Array.isArray(analyticsData) || analyticsData.length === 0) &&
             (!statisticsData?.clicks || statisticsData.clicks.length === 0) && (
               <div className="text-center text-gray-400 py-[20px]">
                 {t('no_statistics_available', 'No statistics available for this post')}
