@@ -29,8 +29,8 @@ function getDateRange(
       };
     case 'week':
       return {
-        startDate: date.startOf('isoWeek').format('YYYY-MM-DD'),
-        endDate: date.endOf('isoWeek').format('YYYY-MM-DD'),
+        startDate: date.day(0).format('YYYY-MM-DD'),
+        endDate: date.day(6).format('YYYY-MM-DD'),
       };
     case 'month':
       return {

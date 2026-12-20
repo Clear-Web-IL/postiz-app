@@ -610,8 +610,7 @@ export const MonthView = () => {
     dayjs.locale(currentLanguage);
 
     const days = [];
-    // Starting from Monday (1) to Sunday (7)
-    for (let i = 1; i <= 7; i++) {
+    for (let i = 0; i < 7; i++) {
       days.push({
         name: newDayjs().day(i).format('dddd'),
         short: newDayjs().day(i).format('ddd'),
@@ -622,24 +621,19 @@ export const MonthView = () => {
 
   const calendarDays = useMemo(() => {
     const monthStart = newDayjs(startDate);
-    const currentMonth = monthStart.month();
+
 
     const startOfMonth = monthStart.startOf('month');
 
-    // Calculate the day offset for Monday (isoWeekday() returns 1 for Monday)
-    const startDayOfWeek = startOfMonth.isoWeekday(); // 1 for Monday, 7 for Sunday
-    const daysBeforeMonth = startDayOfWeek - 1; // Days to show from the previous month
-
-    // Get the start date (Monday of the first week that includes this month)
-    const calendarStartDate = startOfMonth.subtract(daysBeforeMonth, 'day');
+    const calendarStartDate = startOfMonth.day(0);
 
     // Create an array to hold the calendar days (6 weeks * 7 days = 42 days max)
     const calendarDays = [];
     let currentDay = calendarStartDate;
     for (let i = 0; i < 42; i++) {
       let label = 'current-month';
-      if (currentDay.month() < currentMonth) label = 'previous-month';
-      if (currentDay.month() > currentMonth) label = 'next-month';
+      if (currentDay.isBefore(startOfMonth, 'month')) label = 'previous-month';
+      if (currentDay.isAfter(startOfMonth, 'month')) label = 'next-month';
       calendarDays.push({
         day: currentDay,
         label,

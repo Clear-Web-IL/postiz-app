@@ -32,8 +32,8 @@ extend(weekOfYear);
 export type ListStateFilter = 'all' | 'scheduled' | 'draft' | 'published';
 
 export const CalendarContext = createContext({
-  startDate: newDayjs().startOf('isoWeek').format('YYYY-MM-DD'),
-  endDate: newDayjs().endOf('isoWeek').format('YYYY-MM-DD'),
+  startDate: newDayjs().day(0).format('YYYY-MM-DD'),
+  endDate: newDayjs().day(6).format('YYYY-MM-DD'),
   customer: null as string | null,
   loading: true,
   sets: [] as { name: string; id: string; content: string[] }[],
@@ -135,8 +135,8 @@ function getDateRange(display: string, referenceDate?: string) {
       };
     case 'week':
       return {
-        startDate: date.startOf('isoWeek').format('YYYY-MM-DD'),
-        endDate: date.endOf('isoWeek').format('YYYY-MM-DD'),
+        startDate: date.day(0).format('YYYY-MM-DD'),
+        endDate: date.day(6).format('YYYY-MM-DD'),
       };
     case 'month':
       return {
@@ -145,8 +145,8 @@ function getDateRange(display: string, referenceDate?: string) {
       };
     default:
       return {
-        startDate: date.startOf('isoWeek').format('YYYY-MM-DD'),
-        endDate: date.endOf('isoWeek').format('YYYY-MM-DD'),
+        startDate: date.day(0).format('YYYY-MM-DD'),
+        endDate: date.day(6).format('YYYY-MM-DD'),
       };
   }
 }
@@ -201,7 +201,12 @@ export const CalendarWeekProvider: FC<{
 
   const initialRange =
     initStartDate && initEndDate
-      ? { startDate: initStartDate, endDate: initEndDate }
+      ? display === 'week'
+        ? {
+            startDate: newDayjs(initStartDate).day(0).format('YYYY-MM-DD'),
+            endDate: newDayjs(initStartDate).day(6).format('YYYY-MM-DD'),
+          }
+        : { startDate: initStartDate, endDate: initEndDate }
       : getDateRange(display);
 
   const [selectedChannels, setSelectedChannelsRaw] = useState<
