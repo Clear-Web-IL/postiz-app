@@ -1,14 +1,14 @@
 name: Clear Web image
 on:
   push:
-    branches: [clearweb]
+    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read
   packages: write
 jobs:
   publish:
-    if: github.repository == 'Clear-Web-IL/postiz-app' && github.ref == 'refs/heads/clearweb'
+    if: github.repository == 'Clear-Web-IL/postiz-app' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
